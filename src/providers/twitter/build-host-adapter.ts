@@ -1,6 +1,10 @@
 import type { TwitterBuildHost } from '@fxembed/atmosphere/providers/twitter/build-host';
+import {
+  proxyTwitterRequest,
+  type TwitterSessionCredentials
+} from '@fxembed/atmosphere/providers/twitter/proxy/handler';
 import { isParamTruthy } from '@fxembed/atmosphere/helpers';
-import type { Context } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 import i18next from 'i18next';
 import { experimentCheck, Experiment } from '../../experiments';
 import { shouldTranscodeGif } from '../../helpers/giftranscode';
@@ -10,10 +14,16 @@ import { translateStatusAI } from '../../helpers/translateAI';
 
 /** Maps Hono request context into {@link TwitterBuildHost} for `@fxembed/atmosphere` Twitter processors. */
 export function twitterBuildHostFromContext(c: Context): TwitterBuildHost {
+  const session = c.get('twitterSession');
   return {
     credentialKey: c.env?.CREDENTIAL_KEY,
     aiEnabled: Boolean(c.env?.AI),
-    twitterProxy: c.env?.TwitterProxy,
+    twitterProxy: session
+      ? {
+          requestScoped: true,
+          fetch: (input, init) => proxyTwitterRequest(new Request(input, init), {}, session)
+        }
+      : c.env?.TwitterProxy,
     analyticsEngine: c.env?.AnalyticsEngine,
     exceptionWebhookUrl: c.env?.EXCEPTION_DISCORD_WEBHOOK,
     waitUntil: p => c.executionCtx?.waitUntil(p),
@@ -38,3 +48,32 @@ export function twitterBuildHostFromContext(c: Context): TwitterBuildHost {
     withLocalizedTombstone: (t, language) => withLocalizedTombstoneMessage(t, language)
   };
 }
+
+declare module 'hono' {
+  interface ContextVariableMap {
+    twitterSession?: TwitterSessionCredentials;
+  }
+}
+
+// RFC 6265 cookie-octet characters. Reject duplicate header values, which are joined with commas.
+const cookieValue = /^[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]+$/;
+
+export const twitterRequestSession: MiddlewareHandler = async (c, next) => {
+  const authToken = c.req.header('X-Twitter-Auth-Token');
+  const csrfToken = c.req.header('X-Twitter-Csrf-Token');
+  if (authToken === undefined && csrfToken === undefined) {
+    return next();
+  }
+
+  if (!authToken || !csrfToken || !cookieValue.test(authToken) || !cookieValue.test(csrfToken)) {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(
+      { code: 400, message: 'Provide both X-Twitter-Auth-Token and X-Twitter-Csrf-Token' },
+      400
+    );
+  }
+
+  c.set('twitterSession', { authToken, csrfToken });
+  await next();
+  c.header('Cache-Control', 'private, no-store');
+};

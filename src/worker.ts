@@ -83,6 +83,7 @@ setTwitterProxyRuntime({
 import { api } from './realms/api/router';
 import { twitter } from './realms/twitter/router';
 import { cacheMiddleware } from './caches';
+import { twitterRequestSession } from './providers/twitter/build-host-adapter';
 import { bluesky } from './realms/bluesky/router';
 import { blueskyApi } from './realms/bluesky-api/router';
 import { atmosphere } from './realms/atmosphere/router';
@@ -175,7 +176,7 @@ if (process.env.SENTRY_DSN) {
     sentry({
       dsn: process.env.SENTRY_DSN,
       requestDataOptions: {
-        allowedHeaders: /(.*)/,
+        allowedHeaders: /^(?!x-twitter-(?:auth|csrf)-token$).+$/i,
         allowedSearchParams: /(.*)/
       },
 
@@ -247,7 +248,10 @@ app.use('*', async (c, next) => {
   await next();
 });
 
-app.use('*', cacheMiddleware());
+app.get('/api/*', twitterRequestSession);
+app.get('/twitter/*', twitterRequestSession);
+const cacheRequest = cacheMiddleware();
+app.use('*', (c, next) => (c.get('twitterSession') ? next() : cacheRequest(c, next)));
 app.use('*', timing({ enabled: false }));
 
 app.get('/', c => {

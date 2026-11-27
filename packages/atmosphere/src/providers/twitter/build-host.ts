@@ -26,7 +26,10 @@ export type TwitterBuildHost = {
     t: APIStatusTombstone,
     language: string | undefined
   ) => Promise<APIStatusTombstone>;
-  twitterProxy?: { fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> };
+  twitterProxy?: {
+    fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+    requestScoped?: true;
+  };
   analyticsEngine?: { writeDataPoint: (data: unknown) => void };
   waitUntil?: (p: Promise<unknown> | unknown) => void;
   exceptionWebhookUrl?: string;

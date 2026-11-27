@@ -11,7 +11,9 @@ import {
   twitterResponseLooksEmpty
 } from './errors.js';
 import { sendDiscordAlert } from './discord.js';
-import type { ProxyEnv } from '../../../types/proxy-credentials.js';
+import type { ProxyEnv, TwitterCredentials } from '../../../types/proxy-credentials.js';
+
+export type TwitterSessionCredentials = Pick<TwitterCredentials, 'authToken' | 'csrfToken'>;
 
 const redactUsername = false;
 const maxAttempts = 9;
@@ -32,7 +34,11 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
  * @param env - Environment/configuration values used by the proxy (for example webhook and feature flags)
  * @returns The response returned to the caller reflecting the proxied api.x.com response (status, headers, and possibly transformed body) or an error response when retries are exhausted
  */
-export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Promise<Response> {
+export async function proxyTwitterRequest(
+  request: Request,
+  env: ProxyEnv,
+  session?: TwitterSessionCredentials
+): Promise<Response> {
   const url = new URL(request.url);
   const apiUrl = `https://api.x.com${url.pathname}${url.search}`;
   const requestPath = url.pathname.split('?')[0];
@@ -40,13 +46,13 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
   const headers = new Headers(request.headers);
   headers.delete('x-guest-token');
 
-  let existingCookies = request.headers.get('Cookie');
+  let existingCookies = session ? null : request.headers.get('Cookie');
 
   const newRequestInit: RequestInit = {
     method: request.method,
     headers,
     body: request.body,
-    redirect: request.redirect,
+    redirect: session ? 'manual' : request.redirect,
     integrity: request.integrity,
     signal: request.signal
   };
@@ -61,7 +67,9 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
 
   do {
     errors = false;
-    const { authToken, csrfToken, username } = getTwitterProxyRuntime().getRandomTwitterAccount();
+    const account: TwitterSessionCredentials & { username?: string } =
+      session ?? getTwitterProxyRuntime().getRandomTwitterAccount();
+    const { authToken, csrfToken, username } = account;
     const graphql = apiUrl.includes('graphql');
     const authValid = typeof authToken === 'string' && authToken.trim().length > 0;
     const csrfValid = !graphql || (typeof csrfToken === 'string' && csrfToken.trim().length > 0);
@@ -106,6 +114,9 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
       const newRequest = new Request(apiUrl, newRequestInit);
       const startTime = performance.now();
       response = await fetch(newRequest);
+      if (session && response.status >= 300 && response.status < 400) {
+        return jsonError('Unexpected redirect from X', 502);
+      }
       const endTime = performance.now();
       console.log(`Fetch completed in ${endTime - startTime}ms`);
 
@@ -152,7 +163,7 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
           variablesDisplay = url.search;
         }
 
-        if (env.EXCEPTION_DISCORD_WEBHOOK && errors) {
+        if (env.EXCEPTION_DISCORD_WEBHOOK && errors && username) {
           try {
             await sendDiscordAlert(
               env,
@@ -173,12 +184,12 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
         if (twitterResponseLooksEmpty(json) && !isSearchTimelineClientErrorResponse(json)) {
           console.log(
             `No data was sent. Response code ${response.status}. Data sent`,
-            rawBody ?? '[empty]'
+            session ? '[redacted]' : (rawBody ?? '[empty]')
           );
           errors = true;
         }
 
-        if (rawBody.includes(username)) {
+        if (username && rawBody.includes(username)) {
           console.log('Username is leaking, vaporizing object...');
           decodedBody = JSON.stringify(filterObject(json, username));
         }
@@ -193,6 +204,9 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
     }
 
     if (errors) {
+      if (session) {
+        return jsonError('X rejected the request', response?.ok ? 502 : (response?.status ?? 502));
+      }
       console.log(`Account is not working, trying another one...`);
       attempts++;
       if (attempts > maxAttempts) {

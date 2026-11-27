@@ -37,7 +37,11 @@ export const twitterFetch = async (
 ): Promise<unknown> => {
   const env = getTwitterProviderEnv();
   const { url, method, headers: _headers, body, validateFunction, elongatorRequired } = options;
-  let useElongator = options.useElongator ?? hasTwitterAccountProxy(accountProxyEnvFromHost(host));
+  const requestScopedProxy = host.twitterProxy?.requestScoped;
+  const proxyRequired = requestScopedProxy || elongatorRequired;
+  let useElongator =
+    requestScopedProxy ||
+    (options.useElongator ?? hasTwitterAccountProxy(accountProxyEnvFromHost(host)));
   let apiAttempts = 0;
   let newTokenGenerated = false;
   let wasAccountProxyDisabled = false;
@@ -232,7 +236,7 @@ export const twitterFetch = async (
         console.error((error as Error).stack);
       }
       if (useElongator) {
-        if (elongatorRequired) {
+        if (proxyRequired) {
           console.log('Account proxy was required, but we failed to fetch a valid response');
           return {};
         }
@@ -270,8 +274,10 @@ export const twitterFetch = async (
     }
 
     if (validateFunction && !validateFunction(response)) {
-      console.log('Failed to fetch response, got', JSON.stringify(response));
-      if (elongatorRequired) {
+      if (!requestScopedProxy) {
+        console.log('Failed to fetch response, got', JSON.stringify(response));
+      }
+      if (proxyRequired) {
         console.log('Account proxy was required, but we failed to fetch a valid response');
         return {};
       }
