@@ -27,6 +27,7 @@ jobs:
         run: |
           cp .env.example .env
           cp wrangler.example.toml wrangler.toml
+          cp branding.example.json branding.json
       - name: Lint the Worker
         run: npx --no-install eslint --max-warnings=0 src
       - name: Build Atmosphere and run tests
