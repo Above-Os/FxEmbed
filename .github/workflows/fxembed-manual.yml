@@ -1,0 +1,22 @@
+name: FxEmbed Manual
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Docker image version (e.g. v1.0.0). Leave blank to run CI only.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    uses: Above-Os/FxEmbed/.github/workflows/fxembed-fork.yml@codex/twitter-request-session
+    with:
+      source_ref: refs/heads/codex/twitter-request-session
+      image_tag: ${{ inputs.image_tag }}
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_PASS: ${{ secrets.DOCKERHUB_PASS }}
