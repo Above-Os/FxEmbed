@@ -1,6 +1,6 @@
 # FxEmbed fork 同步与发布
 
-本地 `main` 跟踪原仓库的 `main`。`codex/twitter-request-session` 包含上游代码和每次请求传入 X 凭据的改动。部署和发布都在功能分支上进行。
+本地 `main` 同步原仓库的代码，并保存 GitHub Actions 的手动入口。`codex/twitter-request-session` 包含上游代码和每次请求传入 X 凭据的改动。部署和发布都使用功能分支的代码。
 
 ## 首次设置
 
@@ -18,12 +18,12 @@ git remote add upstream https://github.com/FxEmbed/FxEmbed.git
 git fetch origin
 git fetch upstream
 git switch main
-git merge --ff-only upstream/main
+git merge upstream/main
 git switch codex/twitter-request-session
-git rebase main
+git rebase upstream/main
 ```
 
-如果 `git merge --ff-only` 报错，先检查 `git log --left-right --oneline main...upstream/main`。如果 rebase 遇到冲突，解决后用 `git add <文件>` 和 `git rebase --continue` 继续，也可以用 `git rebase --abort` 退回 rebase 前的状态。
+如果 `main` 合并上游时遇到冲突，解决后用 `git add <文件>` 和 `git merge --continue` 继续。如果功能分支 rebase 时遇到冲突，解决后用 `git add <文件>` 和 `git rebase --continue` 继续，也可以用 `git rebase --abort` 退回 rebase 前的状态。
 
 在功能分支重建并启动本地容器：
 
@@ -48,6 +48,8 @@ git push --force-with-lease origin codex/twitter-request-session
 ```
 
 推送功能分支会运行 **FxEmbed Fork CI**，检查 Worker 代码格式，编译 Atmosphere 和 Worker，再跑测试。可以在 fork 的 GitHub Actions 页面查看结果。
+
+**FxEmbed Manual** 的入口文件在 `main`。把该分支推到 fork 后，在 **Actions → FxEmbed Manual → Run workflow** 中选 `main`。将 `image_tag` 留空可只运行 CI，填写 `v1.0.0` 这样的版本号可在检查通过后发布镜像。两种操作都使用 `codex/twitter-request-session` 的代码。
 
 ## 按版本发布 Docker 镜像
 

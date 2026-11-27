@@ -6,6 +6,19 @@ on:
       - codex/twitter-request-session
     tags:
       - 'fxembed-v*'
+  workflow_call:
+    inputs:
+      source_ref:
+        required: true
+        type: string
+      image_tag:
+        required: false
+        type: string
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_PASS:
+        required: false
 
 permissions:
   contents: read
@@ -14,9 +27,13 @@ jobs:
   validate:
     name: Lint, build and test
     runs-on: ubuntu-latest
+    outputs:
+      source_sha: ${{ steps.checkout.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
+        id: checkout
         with:
+          ref: ${{ inputs.source_ref }}
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -37,21 +54,23 @@ jobs:
 
   publish:
     name: Publish Docker image
-    if: ${{ startsWith(github.ref, 'refs/tags/fxembed-v') }}
+    if: ${{ startsWith(github.ref, 'refs/tags/fxembed-v') || (github.event_name == 'workflow_dispatch' && inputs.image_tag != '') }}
     needs: validate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.validate.outputs.source_sha }}
           persist-credentials: false
       - name: Set image tag
         id: image
         env:
           IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+          TAG: ${{ inputs.image_tag || github.ref_name }}
         run: |
-          version=${GITHUB_REF_NAME#fxembed-}
+          version=${TAG#fxembed-}
           if [[ -z "$IMAGE" || ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9]+)*$ ]]; then
-            echo 'Set DOCKERHUB_IMAGE and use a tag such as fxembed-v1.0.0.' >&2
+            echo 'Set DOCKERHUB_IMAGE and use a version such as v1.0.0.' >&2
             exit 1
           fi
           printf 'tag=%s:%s\n' "$IMAGE" "$version" >> "$GITHUB_OUTPUT"
