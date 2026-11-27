@@ -55,9 +55,8 @@ git push --force-with-lease origin codex/twitter-request-session
 
 在 fork 的 **Settings → Secrets and variables → Actions** 下配置：
 
-- Variable `DOCKERHUB_IMAGE`，填镜像仓库名，例如 `my-account/fxembed`。
 - Secret `DOCKERHUB_USERNAME`，填 Docker Hub 用户名。
-- Secret `DOCKERHUB_PASS`，填对该镜像仓库有写权限的 Docker Hub access token。
+- Secret `DOCKERHUB_PASS`，填对 `beclab/fxembed` 有写权限的 Docker Hub access token。
 
 在功能分支上为待发布的版本打 tag，再单独推送该 tag：
 
@@ -67,4 +66,4 @@ git tag fxembed-v1.0.0
 git push origin refs/tags/fxembed-v1.0.0
 ```
 
-构建和测试通过后，CI 会把 `linux/amd64` 和 `linux/arm64` 镜像发布到 `DOCKERHUB_IMAGE:v1.0.0`。每次发布请换用新的版本号。X 的 Cookie 由调用方逐次传入，CI 不需要这些值。
+构建和测试通过后，CI 会把 `linux/amd64` 和 `linux/arm64` 镜像发布到 `beclab/fxembed:v1.0.0`。每次发布请换用新的版本号。X 的 Cookie 由调用方逐次传入，CI 不需要这些值。

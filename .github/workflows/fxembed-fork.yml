@@ -65,15 +65,14 @@ jobs:
       - name: Set image tag
         id: image
         env:
-          IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
           TAG: ${{ inputs.image_tag || github.ref_name }}
         run: |
           version=${TAG#fxembed-}
-          if [[ -z "$IMAGE" || ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9]+)*$ ]]; then
-            echo 'Set DOCKERHUB_IMAGE and use a version such as v1.0.0.' >&2
+          if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9]+)*$ ]]; then
+            echo 'Use a version such as v1.0.0.' >&2
             exit 1
           fi
-          printf 'tag=%s:%s\n' "$IMAGE" "$version" >> "$GITHUB_OUTPUT"
+          printf 'tag=beclab/fxembed:%s\n' "$version" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - name: Log in to Docker Hub
