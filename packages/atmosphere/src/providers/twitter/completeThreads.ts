@@ -6,12 +6,16 @@ export async function fetchMissingThreadStatuses(
   entries: GroupedTimelineEntry[],
   load: (id: string) => Promise<APITwitterStatus | null>
 ): Promise<Map<string, APITwitterStatus>> {
-  const present = new Set(entries.flatMap(e =>
-    (e.kind === 'thread' ? e.statuses : [e.status]).map(s => s.rest_id ?? s.legacy?.id_str)
-  ));
-  return fetchMissingStatuses(entries.flatMap(e =>
-    e.kind === 'thread' ? e.all_status_ids ?? [] : []
-  ), present, load);
+  const present = new Set(
+    entries.flatMap(e =>
+      (e.kind === 'thread' ? e.statuses : [e.status]).map(s => s.rest_id ?? s.legacy?.id_str)
+    )
+  );
+  return fetchMissingStatuses(
+    entries.flatMap(e => (e.kind === 'thread' ? (e.all_status_ids ?? []) : [])),
+    present,
+    load
+  );
 }
 
 export async function fetchMissingStatuses(
@@ -23,10 +27,12 @@ export async function fetchMissingStatuses(
   const fetched = new Map<string, APITwitterStatus>();
   // Complete every advertised member; failures propagate so refresh can retry.
   for (let offset = 0; offset < missing.length; offset += 3) {
-    await Promise.all(missing.slice(offset, offset + 3).map(async id => {
-      const status = await load(id);
-      if (status && status.id === id) fetched.set(id, status);
-    }));
+    await Promise.all(
+      missing.slice(offset, offset + 3).map(async id => {
+        const status = await load(id);
+        if (status && status.id === id) fetched.set(id, status);
+      })
+    );
   }
   return fetched;
 }
@@ -41,5 +47,5 @@ export function mergeThreadStatuses(
     if (!byId.has(id) && fetched.has(id)) byId.set(id, fetched.get(id)!);
   }
   const orderedIds = [...new Set([...ids, ...byId.keys()])];
-  return orderedIds.flatMap(id => byId.has(id) ? [byId.get(id)!] : []);
+  return orderedIds.flatMap(id => (byId.has(id) ? [byId.get(id)!] : []));
 }

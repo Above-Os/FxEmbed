@@ -222,10 +222,22 @@ export const profileStatusesForFeedAPI = async (
   withReplies = false,
   language?: string
 ): Promise<APISearchResults> => {
-  const page = await profileStatusesAPI(handleOrId, count, cursor, host, withReplies, language, true) as APIGroupedSearchResults;
+  const page = (await profileStatusesAPI(
+    handleOrId,
+    count,
+    cursor,
+    host,
+    withReplies,
+    language,
+    true
+  )) as APIGroupedSearchResults;
   if (page.code !== 200) return { code: page.code, results: [], cursor: page.cursor };
-  const statuses = page.results.flatMap(entry => entry.type === 'thread' ? entry.statuses : [entry]);
-  const ids = page.results.flatMap(entry => entry.type === 'thread' ? entry.all_status_ids ?? [] : []);
+  const statuses = page.results.flatMap(entry =>
+    entry.type === 'thread' ? entry.statuses : [entry]
+  );
+  const ids = page.results.flatMap(entry =>
+    entry.type === 'thread' ? (entry.all_status_ids ?? []) : []
+  );
   try {
     const fetched = await fetchMissingStatuses(ids, new Set(statuses.map(s => s.id)), async id => {
       const result = await constructTwitterThread(id, false, host, language);
@@ -363,10 +375,19 @@ export const profileStatusesForFeedAPIPaginated = async (
   host: TwitterBuildHost,
   withReplies = false,
   language?: string
-): Promise<APISearchResults> => paginateAndMerge(
-  cursor => profileStatusesForFeedAPI(handleOrId, PROFILE_STATUSES_FEED_PER_PAGE, cursor, host, withReplies, language),
-  Math.min(PROFILE_STATUSES_FEED_TARGET_CAP, Math.max(1, maxTotal))
-);
+): Promise<APISearchResults> =>
+  paginateAndMerge(
+    cursor =>
+      profileStatusesForFeedAPI(
+        handleOrId,
+        PROFILE_STATUSES_FEED_PER_PAGE,
+        cursor,
+        host,
+        withReplies,
+        language
+      ),
+    Math.min(PROFILE_STATUSES_FEED_TARGET_CAP, Math.max(1, maxTotal))
+  );
 
 export const profileArticlesAPI = async (
   handleOrId: ProfileHandleOrId,

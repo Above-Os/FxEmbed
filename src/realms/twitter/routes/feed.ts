@@ -8,7 +8,7 @@ import {
 } from '@fxembed/atmosphere/providers/twitter/userStatuses';
 import { parseHandleOrId } from '@fxembed/atmosphere/providers/twitter/profile';
 import { isParamTruthy } from '../../../helpers/utils';
-import type { APISearchResults, APITwitterStatus } from '../../../realms/api/schemas';
+import type { APITwitterStatus } from '../../../realms/api/schemas';
 import {
   statusesToFeedItems,
   toAtomFeedXml,
@@ -148,9 +148,10 @@ async function serveFeed(
     omitSensitive = q.safe;
     const cursor = c.req.query('cursor') || null;
     const host = twitterBuildHostFromContext(c);
-    apiResult = kind === 'timeline'
-      ? await profileStatusesForFeedAPI(parsed, q.count, cursor, host, q.withReplies, q.language)
-      : await profileMediaAPI(parsed, q.count, cursor, host, q.language, q.withReplies);
+    apiResult =
+      kind === 'timeline'
+        ? await profileStatusesForFeedAPI(parsed, q.count, cursor, host, q.withReplies, q.language)
+        : await profileMediaAPI(parsed, q.count, cursor, host, q.language, q.withReplies);
     // Preserve the upstream cursor even if author filtering empties this page.
     c.header('X-Feed-Pagination', 'cursor');
     if (apiResult.cursor.bottom) c.header('X-Feed-Next-Cursor', apiResult.cursor.bottom);
@@ -177,9 +178,10 @@ async function serveFeed(
   }
 
   if (c.req.query('own_only') === '1') {
-    apiResult.results = apiResult.results.filter(status =>
-      status.author?.screen_name.toLowerCase() === handle.replace(/^@/, '').toLowerCase() &&
-      !status.reposted_by
+    apiResult.results = apiResult.results.filter(
+      status =>
+        status.author?.screen_name.toLowerCase() === handle.replace(/^@/, '').toLowerCase() &&
+        !status.reposted_by
     );
   }
   const meta = buildMeta(c, handle, kind, apiResult.results);
