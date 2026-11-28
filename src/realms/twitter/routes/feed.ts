@@ -1,12 +1,14 @@
 import { Context } from 'hono';
 import { ContentfulStatusCode } from 'hono/utils/http-status';
 import {
+  profileMediaAPI,
+  profileStatusesForFeedAPI,
   profileMediaAPIPaginated,
-  profileStatusesAPIPaginated
+  profileStatusesForFeedAPIPaginated
 } from '@fxembed/atmosphere/providers/twitter/userStatuses';
 import { parseHandleOrId } from '@fxembed/atmosphere/providers/twitter/profile';
 import { isParamTruthy } from '../../../helpers/utils';
-import type { APITwitterStatus } from '../../../realms/api/schemas';
+import type { APISearchResults, APITwitterStatus } from '../../../realms/api/schemas';
 import {
   statusesToFeedItems,
   toAtomFeedXml,
@@ -92,7 +94,7 @@ function buildMeta(
   const qs = requestUrl.search;
   const branding = getBranding(c);
   const enc = encodeURIComponent(handle);
-  const profileWebUrl = `${origin}/${enc}${qs}`;
+  const profileWebUrl = `https://x.com/${enc}${kind === 'media' ? '/media' : ''}`;
   const authorName = feedAuthorName(handle, results);
   const channelTitle = feedChannelTitle(handle, results);
   const channelImageUrl = feedChannelImageUrl(results);
@@ -140,10 +142,22 @@ async function serveFeed(
   let apiResult;
   let omitSensitive: boolean;
 
-  if (kind === 'timeline') {
+  const paged = c.req.query('paged') === '1';
+  if (paged) {
     const q = parseFeedQuery(c);
     omitSensitive = q.safe;
-    apiResult = await profileStatusesAPIPaginated(
+    const cursor = c.req.query('cursor') || null;
+    const host = twitterBuildHostFromContext(c);
+    apiResult = kind === 'timeline'
+      ? await profileStatusesForFeedAPI(parsed, q.count, cursor, host, q.withReplies, q.language)
+      : await profileMediaAPI(parsed, q.count, cursor, host, q.language, q.withReplies);
+    // Preserve the upstream cursor even if author filtering empties this page.
+    c.header('X-Feed-Pagination', 'cursor');
+    if (apiResult.cursor.bottom) c.header('X-Feed-Next-Cursor', apiResult.cursor.bottom);
+  } else if (kind === 'timeline') {
+    const q = parseFeedQuery(c);
+    omitSensitive = q.safe;
+    apiResult = await profileStatusesForFeedAPIPaginated(
       parsed,
       q.count,
       twitterBuildHostFromContext(c),
@@ -162,6 +176,12 @@ async function serveFeed(
     );
   }
 
+  if (c.req.query('own_only') === '1') {
+    apiResult.results = apiResult.results.filter(status =>
+      status.author?.screen_name.toLowerCase() === handle.replace(/^@/, '').toLowerCase() &&
+      !status.reposted_by
+    );
+  }
   const meta = buildMeta(c, handle, kind, apiResult.results);
   const items = statusesToFeedItems(apiResult.results, { omitSensitive });
   const feedUpdatedFallback = omitSensitive

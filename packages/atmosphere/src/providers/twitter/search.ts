@@ -179,17 +179,19 @@ const conversationMetadataAllTweetIds = (source: unknown): string[] | undefined 
   const o = source as Record<string, unknown>;
   const readIds = (cm: unknown): string[] | undefined => {
     if (!cm || typeof cm !== 'object') return undefined;
-    const ids = (cm as { allTweetIds?: unknown }).allTweetIds;
+    const fields = cm as { allTweetIds?: unknown; all_tweet_ids?: unknown };
+    const ids = fields.allTweetIds ?? fields.all_tweet_ids;
     if (Array.isArray(ids) && ids.length > 0 && ids.every(x => typeof x === 'string')) {
       return ids as string[];
     }
     return undefined;
   };
-  const fromNested = readIds(o.conversationMetadata);
+  const fromNested = readIds(o.conversationMetadata ?? o.conversation_metadata);
   if (fromNested) return fromNested;
   const meta = o.metadata;
   if (meta && typeof meta === 'object') {
-    const fromMeta = readIds((meta as { conversationMetadata?: unknown }).conversationMetadata);
+    const fields = meta as Record<string, unknown>;
+    const fromMeta = readIds(fields.conversationMetadata ?? fields.conversation_metadata);
     if (fromMeta) return fromMeta;
   }
   return undefined;

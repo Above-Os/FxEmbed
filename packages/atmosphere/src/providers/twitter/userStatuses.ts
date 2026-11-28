@@ -1,3 +1,5 @@
+import { constructTwitterThread } from './conversation.js';
+import { fetchMissingStatuses, mergeThreadStatuses } from './completeThreads.js';
 import { buildAPITwitterStatus } from './processor.js';
 import {
   FollowersByUserIDTimelineQuery,
@@ -211,6 +213,41 @@ export const profileStatusesAPI = async (
   };
 };
 
+/** Feed-only timeline: complete collapsed threads without changing the public timeline API. */
+export const profileStatusesForFeedAPI = async (
+  handleOrId: ProfileHandleOrId,
+  count: number,
+  cursor: string | null,
+  host: TwitterBuildHost,
+  withReplies = false,
+  language?: string
+): Promise<APISearchResults> => {
+  const page = await profileStatusesAPI(handleOrId, count, cursor, host, withReplies, language, true) as APIGroupedSearchResults;
+  if (page.code !== 200) return { code: page.code, results: [], cursor: page.cursor };
+  const statuses = page.results.flatMap(entry => entry.type === 'thread' ? entry.statuses : [entry]);
+  const ids = page.results.flatMap(entry => entry.type === 'thread' ? entry.all_status_ids ?? [] : []);
+  try {
+    const fetched = await fetchMissingStatuses(ids, new Set(statuses.map(s => s.id)), async id => {
+      const result = await constructTwitterThread(id, false, host, language);
+      if (result.code === 404) return null;
+      if (result.code !== 200 || !result.status || isTombstone(result.status)) {
+        throw new Error(`Unable to complete timeline thread member ${id}: ${result.code}`);
+      }
+      return result.status as APITwitterStatus;
+    });
+    return {
+      code: 200,
+      results: mergeThreadStatuses(statuses, [...fetched.keys()], fetched).sort(
+        (a, b) => b.created_timestamp - a.created_timestamp
+      ),
+      cursor: page.cursor
+    };
+  } catch (error) {
+    console.error('Profile feed thread completion failed', error);
+    return { code: 500, results: [], cursor: { top: null, bottom: null } };
+  }
+};
+
 /**
  * The media tab timeline mixes replies in with the author's own posts; `in_reply_to_status_id_str`
  * is the same marker the processor uses to populate `replying_to`.
@@ -318,6 +355,18 @@ export const profileStatusesAPIPaginated = async (
     target
   );
 };
+
+/** Aggregated feed variant; the existing API pagination method stays unchanged. */
+export const profileStatusesForFeedAPIPaginated = async (
+  handleOrId: ProfileHandleOrId,
+  maxTotal: number,
+  host: TwitterBuildHost,
+  withReplies = false,
+  language?: string
+): Promise<APISearchResults> => paginateAndMerge(
+  cursor => profileStatusesForFeedAPI(handleOrId, PROFILE_STATUSES_FEED_PER_PAGE, cursor, host, withReplies, language),
+  Math.min(PROFILE_STATUSES_FEED_TARGET_CAP, Math.max(1, maxTotal))
+);
 
 export const profileArticlesAPI = async (
   handleOrId: ProfileHandleOrId,
