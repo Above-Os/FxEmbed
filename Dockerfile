@@ -21,6 +21,10 @@ COPY . .
 RUN test -f wrangler.toml || cp wrangler.example.toml wrangler.toml
 RUN test -f .env || cp .env.example .env
 RUN npm run build:atmosphere && npm run build-local
+# Wrangler dev runs custom builds even with --no-bundle. Keep the runtime
+# bindings and compatibility settings while dropping the Docker build hook.
+RUN awk '/^[[:space:]]*\[/ { skip = ($0 ~ /^[[:space:]]*\[[[:space:]]*build[[:space:]]*(\.|\])/) } !skip' \
+  wrangler.toml > wrangler.runtime.toml
 
 FROM base AS runtime
 
@@ -37,4 +41,4 @@ EXPOSE 8787
 
 USER fxembed
 
-CMD ["npx", "wrangler", "dev", "./dist/worker.js", "--local", "--ip", "0.0.0.0", "--port", "8787"]
+CMD ["./node_modules/.bin/wrangler", "dev", "./dist/worker.js", "--config", "wrangler.runtime.toml", "--no-bundle", "--local", "--ip", "0.0.0.0", "--port", "8787"]
