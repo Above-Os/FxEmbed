@@ -129,7 +129,11 @@ export const instagramProfileAPIRequest: RouteHandler<typeof instagramProfileV2R
   const body = await withInstagramErrorLog(
     'constructInstagramProfile',
     { username },
-    () => constructInstagramProfile(username, ua, { credentialKey: c.env?.CREDENTIAL_KEY }),
+    () =>
+      constructInstagramProfile(username, ua, {
+        credentialKey: c.env?.CREDENTIAL_KEY,
+        session: c.get('instagramSession')
+      }),
     instagramProfile500
   );
   const { httpStatus, payload } = normalizeApiJsonResponse(
@@ -156,7 +160,8 @@ export const instagramProfileStatusesAPIRequest: RouteHandler<
         count: q.count,
         cursor: q.cursor ?? null,
         userAgent: ua,
-        credentialKey: c.env?.CREDENTIAL_KEY
+        credentialKey: c.env?.CREDENTIAL_KEY,
+        session: c.get('instagramSession')
       }),
     instagramSearch500
   );
@@ -184,7 +189,8 @@ export const instagramProfileVideosAPIRequest: RouteHandler<
         count: q.count,
         cursor: q.cursor ?? null,
         userAgent: ua,
-        credentialKey: c.env?.CREDENTIAL_KEY
+        credentialKey: c.env?.CREDENTIAL_KEY,
+        session: c.get('instagramSession')
       }),
     instagramSearch500
   );

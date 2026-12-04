@@ -84,6 +84,7 @@ import { api } from './realms/api/router';
 import { twitter } from './realms/twitter/router';
 import { cacheMiddleware } from './caches';
 import { twitterRequestSession } from './providers/twitter/build-host-adapter';
+import { instagramRequestSession } from './providers/instagram/request-session';
 import { bluesky } from './realms/bluesky/router';
 import { blueskyApi } from './realms/bluesky-api/router';
 import { atmosphere } from './realms/atmosphere/router';
@@ -176,7 +177,7 @@ if (process.env.SENTRY_DSN) {
     sentry({
       dsn: process.env.SENTRY_DSN,
       requestDataOptions: {
-        allowedHeaders: /^(?!x-twitter-(?:auth|csrf)-token$).+$/i,
+        allowedHeaders: /^(?!(?:x-twitter-(?:auth|csrf)-token|x-instagram-cookie)$).+$/i,
         allowedSearchParams: /(.*)/
       },
 
@@ -250,8 +251,13 @@ app.use('*', async (c, next) => {
 
 app.get('/api/*', twitterRequestSession);
 app.get('/twitter/*', twitterRequestSession);
+app.get('/atmosphere/2/instagram/profile/:username', instagramRequestSession);
+app.get('/atmosphere/2/instagram/profile/:username/statuses', instagramRequestSession);
+app.get('/atmosphere/2/instagram/profile/:username/videos', instagramRequestSession);
 const cacheRequest = cacheMiddleware();
-app.use('*', (c, next) => (c.get('twitterSession') ? next() : cacheRequest(c, next)));
+app.use('*', (c, next) =>
+  c.get('twitterSession') || c.get('instagramSession') ? next() : cacheRequest(c, next)
+);
 app.use('*', timing({ enabled: false }));
 
 app.get('/', c => {

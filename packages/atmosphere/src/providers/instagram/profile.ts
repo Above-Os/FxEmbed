@@ -164,9 +164,9 @@ function parseFelixGraphql(json: unknown): {
 export async function constructInstagramProfile(
   username: string,
   userAgent: string | undefined,
-  options: { credentialKey?: string } = {}
+  options: InstagramRequestContext = {}
 ): Promise<UserAPIResponse> {
-  const ctx: InstagramRequestContext = { userAgent, credentialKey: options.credentialKey };
+  const ctx: InstagramRequestContext = { ...options, userAgent };
   const resolved = await resolveInstagramUser(username, ctx);
   if (resolved.code === 404) return { code: 404, message: 'User not found' };
   if (resolved.code !== 200 || !resolved.user) {
@@ -283,6 +283,8 @@ async function timelinePageFromGraphql(
   return { code: 200, results, cursor: { top: null, bottom } };
 }
 
+type ProfileFeedOptions = InstagramRequestContext & { count: number; cursor: string | null };
+
 /**
  * Shared account-proxy entry for the profile grid / reels tab. Returns `null` when the request
  * should fall through to the logged-out web path (no proxy, or the cursor belongs to it).
@@ -290,19 +292,18 @@ async function timelinePageFromGraphql(
 async function tryPrivateProfileFeed(
   username: string,
   videosOnly: boolean,
-  options: { count: number; cursor: string | null; userAgent?: string; credentialKey?: string }
+  options: ProfileFeedOptions
 ): Promise<APISearchResultsInstagram | null> {
-  const ctx: InstagramRequestContext = {
-    userAgent: options.userAgent,
-    credentialKey: options.credentialKey
-  };
+  const ctx: InstagramRequestContext = options;
   const accounts = await resolveInstagramAccounts(ctx);
   if (!accounts.length) return null;
 
   if (options.cursor) {
     const decoded = decodeMaxIdCursor(options.cursor);
     // A profile cursor from the logged-out path is still valid; let the caller handle it.
-    if (!decoded) return null;
+    if (!decoded) {
+      return ctx.session ? { code: 400, results: [], cursor: { top: null, bottom: null } } : null;
+    }
     const expectedKind = videosOnly ? 'feed_videos' : 'feed';
     if (decoded.k !== expectedKind || !sameInstagramHandle(decoded.u, username)) {
       return { code: 400, results: [], cursor: { top: null, bottom: null } };
@@ -322,7 +323,9 @@ async function tryPrivateProfileFeed(
   if (resolved.code === 404) {
     return { code: 404, results: [], cursor: { top: null, bottom: null } };
   }
-  if (resolved.code !== 200 || !resolved.user) return null;
+  if (resolved.code !== 200 || !resolved.user) {
+    return ctx.session ? { code: 500, results: [], cursor: { top: null, bottom: null } } : null;
+  }
 
   const page = await privateFeedPage({
     userId: resolved.user.id,
@@ -333,12 +336,12 @@ async function tryPrivateProfileFeed(
     ctx,
     accounts
   });
-  return page.code === 200 ? page : null;
+  return page.code === 200 || ctx.session ? page : null;
 }
 
 export async function constructInstagramProfileStatuses(
   username: string,
-  options: { count: number; cursor: string | null; userAgent?: string; credentialKey?: string }
+  options: ProfileFeedOptions
 ): Promise<APISearchResultsInstagram> {
   const count = Math.min(100, Math.max(1, Math.floor(options.count)));
   const proxied = await tryPrivateProfileFeed(username, false, options);
@@ -383,7 +386,7 @@ export async function constructInstagramProfileStatuses(
 
 export async function constructInstagramProfileVideos(
   username: string,
-  options: { count: number; cursor: string | null; userAgent?: string; credentialKey?: string }
+  options: ProfileFeedOptions
 ): Promise<APISearchResultsInstagram> {
   const count = Math.min(100, Math.max(1, Math.floor(options.count)));
   const proxied = await tryPrivateProfileFeed(username, true, options);

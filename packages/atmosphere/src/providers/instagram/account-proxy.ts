@@ -19,12 +19,12 @@ const WEB_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 /**
- * Per-request Instagram context. `credentialKey` is the worker's `CREDENTIAL_KEY` binding; without
- * it (or without a bundled credential blob) every Instagram path stays logged-out.
+ * A caller's session takes precedence over any bundled credentials for the current request.
  */
 export type InstagramRequestContext = {
   userAgent?: string;
   credentialKey?: string;
+  session?: { cookie: string; sessionId: string; csrfToken?: string };
 };
 
 /**
@@ -34,7 +34,8 @@ export type InstagramRequestContext = {
  */
 export function hasInstagramAccountProxy(ctx: InstagramRequestContext | undefined): boolean {
   return Boolean(
-    ctx?.credentialKey?.trim() && getInstagramProxyRuntime().hasBundledEncryptedCredentials()
+    ctx?.session ||
+    (ctx?.credentialKey?.trim() && getInstagramProxyRuntime().hasBundledEncryptedCredentials())
   );
 }
 
@@ -42,6 +43,10 @@ export function hasInstagramAccountProxy(ctx: InstagramRequestContext | undefine
 export async function resolveInstagramAccounts(
   ctx: InstagramRequestContext | undefined
 ): Promise<InstagramCredentials[]> {
+  if (ctx?.session) {
+    const { sessionId, csrfToken } = ctx.session;
+    return [{ sessionId, csrfToken, platform: 'web' }];
+  }
   if (!hasInstagramAccountProxy(ctx)) return [];
   const rt = getInstagramProxyRuntime();
   try {
@@ -115,12 +120,16 @@ export async function instagramPrivateApiRequest(
     accounts?: InstagramCredentials[];
   } = {}
 ): Promise<InstagramPrivateApiResult> {
-  const accounts = options.accounts ?? (await resolveInstagramAccounts(ctx));
+  const session = ctx?.session;
+  const accounts = session
+    ? await resolveInstagramAccounts(ctx)
+    : (options.accounts ?? (await resolveInstagramAccounts(ctx)));
   if (!accounts.length) {
     return { ok: false, status: 0, json: null };
   }
 
-  const { apiRoot } = getInstagramProviderEnv();
+  // Never send caller cookies to a configured third-party upstream.
+  const apiRoot = session ? 'https://i.instagram.com' : getInstagramProviderEnv().apiRoot;
   const url = new URL(`${apiRoot}${INSTAGRAM_API_V1}${path.startsWith('/') ? path : `/${path}`}`);
   for (const [key, value] of Object.entries(options.query ?? {})) {
     if (value === undefined || value === '') continue;
@@ -130,7 +139,11 @@ export async function instagramPrivateApiRequest(
   return privateApiRequest({
     accounts,
     url: url.toString(),
-    headersFor: account => instagramProxyHeaders(account, { referer: options.referer }),
+    headersFor: account => {
+      const headers = instagramProxyHeaders(account, { referer: options.referer });
+      if (session) headers.Cookie = session.cookie;
+      return headers;
+    },
     method: options.method,
     body: options.body,
     logTag: 'instagram',

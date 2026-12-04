@@ -33,6 +33,7 @@ export async function resolveInstagramUser(
     if (res.status === 404) {
       return { code: 404, user: null, accounts };
     }
+    if (ctx?.session) return { code: 500, user: null, accounts };
   }
 
   const web = await fetchWebProfileInfo(username, ctx?.userAgent);
