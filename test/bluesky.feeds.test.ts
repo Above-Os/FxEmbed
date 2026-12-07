@@ -122,7 +122,7 @@ test.each([
     }
     return Response.json({ feed: [repost], cursor: 'page+2' });
   });
-  const url = `https://fxbsky.app/profile/${actor}/${file}?paged=1&count=1&own_only=1&with_replies=1`;
+  const url = `http://fxembed:8787/bluesky/profile/${actor}/${file}?paged=1&count=1&own_only=1&with_replies=1`;
   const first = await app.request(new Request(url, { headers: botHeaders }), undefined, harness);
   expect(first.status).toBe(200);
   expect(first.headers.get('X-Feed-Pagination')).toBe('cursor');
@@ -139,6 +139,7 @@ test.each([
   expect(second.headers.get('X-Feed-Pagination')).toBe('cursor');
   expect(second.headers.get('X-Feed-Next-Cursor')).toBeNull();
   const xml = await second.text();
+  expect(xml).toContain(`href="${url.replaceAll('&', '&amp;')}&amp;cursor=page%2B2" rel="self"`);
   expect(xml.match(/<item>/g)).toHaveLength(1);
   expect(xml).toContain('https://bsky.app/profile/author.test/post/rkeymain');
   expect(xml).toContain('<dc:creator>Author</dc:creator>');

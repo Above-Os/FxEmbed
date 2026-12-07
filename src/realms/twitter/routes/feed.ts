@@ -95,13 +95,14 @@ function buildMeta(
   const branding = getBranding(c);
   const enc = encodeURIComponent(handle);
   const profileWebUrl = `https://x.com/${enc}${kind === 'media' ? '/media' : ''}`;
+  const feedPath = requestUrl.pathname.replace(/(?:\.atom)?\.xml$/, '');
   const authorName = feedAuthorName(handle, results);
   const channelTitle = feedChannelTitle(handle, results);
   const channelImageUrl = feedChannelImageUrl(results);
 
   if (kind === 'media') {
-    const selfUrlRss = `${origin}/${enc}/media.xml${qs}`;
-    const selfUrlAtom = `${origin}/${enc}/media.atom.xml${qs}`;
+    const selfUrlRss = `${origin}${feedPath}.xml${qs}`;
+    const selfUrlAtom = `${origin}${feedPath}.atom.xml${qs}`;
     return {
       channelTitle,
       channelDescription: `Media from @${handle} via ${branding.name}.`,
@@ -113,8 +114,8 @@ function buildMeta(
     };
   }
 
-  const selfUrlRss = `${origin}/${enc}/feed.xml${qs}`;
-  const selfUrlAtom = `${origin}/${enc}/feed.atom.xml${qs}`;
+  const selfUrlRss = `${origin}${feedPath}.xml${qs}`;
+  const selfUrlAtom = `${origin}${feedPath}.atom.xml${qs}`;
 
   return {
     channelTitle,

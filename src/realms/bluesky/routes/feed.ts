@@ -91,8 +91,9 @@ function buildMeta(
   const qs = requestUrl.search;
   const branding = getBranding(c);
   const enc = encodeURIComponent(handle);
+  const feedPath = requestUrl.pathname.replace(/(?:\.atom)?\.xml$/, '');
   const profileWebUrl =
-    c.req.query('paged') === '1'
+    c.req.query('paged') === '1' || feedPath.startsWith('/bluesky/')
       ? `https://bsky.app/profile/${enc}`
       : `${origin}/profile/${enc}${qs}`;
   const authorName = feedAuthorName(handle, results);
@@ -100,8 +101,8 @@ function buildMeta(
   const channelImageUrl = feedChannelImageUrl(results);
 
   if (kind === 'media') {
-    const selfUrlRss = `${origin}/profile/${enc}/media.xml${qs}`;
-    const selfUrlAtom = `${origin}/profile/${enc}/media.atom.xml${qs}`;
+    const selfUrlRss = `${origin}${feedPath}.xml${qs}`;
+    const selfUrlAtom = `${origin}${feedPath}.atom.xml${qs}`;
     return {
       channelTitle,
       channelDescription: `Media from @${handle} via ${branding.name}.`,
@@ -113,8 +114,8 @@ function buildMeta(
     };
   }
 
-  const selfUrlRss = `${origin}/profile/${enc}/feed.xml${qs}`;
-  const selfUrlAtom = `${origin}/profile/${enc}/feed.atom.xml${qs}`;
+  const selfUrlRss = `${origin}${feedPath}.xml${qs}`;
+  const selfUrlAtom = `${origin}${feedPath}.atom.xml${qs}`;
 
   return {
     channelTitle,

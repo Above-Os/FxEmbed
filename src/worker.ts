@@ -123,6 +123,14 @@ export const app = new Hono<{
     } catch (_e) {
       return '/error';
     }
+    // Self-hosted feeds can select a realm by path without overriding the Host header.
+    if (
+      /^\/(?:twitter\/[0-9a-zA-Z_]+|bluesky\/profile\/[^/]+)\/(?:feed|media)(?:\.atom)?\.xml$/.test(
+        url.pathname
+      )
+    ) {
+      return url.pathname;
+    }
     const baseHostName = url.hostname.split('.').slice(-2).join('.');
     let realm = 'twitter';
     /* Override if in API_HOST_LIST. Note that we have to check full hostname for this. */

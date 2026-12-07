@@ -53,3 +53,14 @@ test('Twitter realm serves RSS for profile media.xml', async () => {
   expect(text).toContain('media.xml');
   expect(text).toContain('rel="self"');
 });
+
+test.each(['feed.xml', 'media.xml'])(
+  'Twitter realm serves explicit %s on a service hostname',
+  async file => {
+    const url = `http://fxembed:8787/twitter/x/${file}?paged=1`;
+    const res = await app.request(new Request(url, { headers: botHeaders }), undefined, harness);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('X-Feed-Pagination')).toBe('cursor');
+    expect(await res.text()).toContain(`href="${url}" rel="self"`);
+  }
+);
