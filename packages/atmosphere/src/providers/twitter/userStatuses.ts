@@ -241,6 +241,10 @@ export const profileStatusesForFeedAPI = async (
   try {
     const fetched = await fetchMissingStatuses(ids, new Set(statuses.map(s => s.id)), async id => {
       const result = await constructTwitterThread(id, false, host, language);
+      if (result.code === 401) {
+        console.info('Skipping protected profile feed thread member', id);
+        return null;
+      }
       if (result.code === 404) return null;
       if (result.code !== 200 || !result.status || isTombstone(result.status)) {
         throw new Error(`Unable to complete timeline thread member ${id}: ${result.code}`);

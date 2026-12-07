@@ -5,10 +5,27 @@ import {
   mergeThreadStatuses
 } from '@fxembed/atmosphere/providers/twitter/completeThreads';
 import type { APITwitterStatus } from '@fxembed/atmosphere/types/api-schemas';
+import type { TwitterBuildHost } from '@fxembed/atmosphere/providers/twitter/build-host';
+import { profileStatusesForFeedAPI } from '@fxembed/atmosphere/providers/twitter/userStatuses';
+
+const mocks = vi.hoisted(() => ({
+  graphQLOrchestrator: vi.fn(),
+  constructTwitterThread: vi.fn(),
+  buildAPITwitterStatus: vi.fn()
+}));
+vi.mock('@fxembed/atmosphere/providers/twitter/graphql/orchestrator', () => ({
+  graphQLOrchestrator: mocks.graphQLOrchestrator
+}));
+vi.mock('@fxembed/atmosphere/providers/twitter/conversation', () => ({
+  constructTwitterThread: mocks.constructTwitterThread
+}));
+vi.mock('@fxembed/atmosphere/providers/twitter/processor', () => ({
+  buildAPITwitterStatus: mocks.buildAPITwitterStatus
+}));
 
 const status = (id: string) => ({ id, type: 'status' }) as APITwitterStatus;
-function thread(snake: boolean) {
-  return processGroupedTimelineInstructions([
+function timelineInstructions(snake: boolean): TimelineInstruction[] {
+  return [
     {
       __typename: 'TimelineAddEntries',
       entries: [
@@ -34,10 +51,22 @@ function thread(snake: boolean) {
               }
             }))
           }
+        },
+        {
+          entryId: 'cursor-bottom-test',
+          content: {
+            __typename: 'TimelineTimelineCursor',
+            cursorType: 'Bottom',
+            value: 'next-page'
+          }
         }
       ]
     }
-  ] as unknown as TimelineInstruction[]).entries;
+  ] as unknown as TimelineInstruction[];
+}
+
+function thread(snake: boolean) {
+  return processGroupedTimelineInstructions(timelineInstructions(snake)).entries;
 }
 
 describe('collapsed profile threads', () => {
@@ -81,5 +110,46 @@ describe('collapsed profile threads', () => {
       return status(id);
     });
     expect(maximum).toBe(3);
+  });
+});
+
+describe('profile feed thread completion', () => {
+  it.each([
+    [401, 200, ['111', '333'], 'next-page'],
+    [503, 500, [], null]
+  ])('handles a missing member returning %i', async (memberCode, code, ids, next) => {
+    mocks.graphQLOrchestrator.mockResolvedValue({
+      tweets: {
+        success: true,
+        data: {
+          data: {
+            user: {
+              result: { timeline: { timeline: { instructions: timelineInstructions(true) } } }
+            }
+          }
+        }
+      }
+    });
+    mocks.buildAPITwitterStatus.mockImplementation(async (_host, tweet) => status(tweet.rest_id));
+    mocks.constructTwitterThread.mockReset();
+    mocks.constructTwitterThread.mockResolvedValue({ code: memberCode, status: null });
+
+    const page = await profileStatusesForFeedAPI(
+      { type: 'userId', value: '123' },
+      100,
+      'current-page',
+      {} as TwitterBuildHost,
+      true
+    );
+
+    expect(mocks.constructTwitterThread).toHaveBeenCalledExactlyOnceWith(
+      '222',
+      false,
+      {},
+      undefined
+    );
+    expect(page.code).toBe(code);
+    expect(page.results.map(item => item.id)).toEqual(ids);
+    expect(page.cursor.bottom).toBe(next);
   });
 });
