@@ -19,6 +19,7 @@ import {
 } from './graphql/queries.js';
 import { graphqlRequest } from './graphql/request.js';
 import { graphQLOrchestrator } from './graphql/orchestrator.js';
+import { TwitterRateLimitError } from './rate-limit.js';
 import { isTwitterNumericStatusId } from '../../helpers/snowflake.js';
 
 type TwitterTimelinePiece = GraphQLTwitterStatus | APIStatusTombstone;
@@ -848,7 +849,8 @@ const fetchSingleStatus = async (
   if (!hasElongator) {
     try {
       return await fetchByRestId(id, host, undefined, language);
-    } catch (_e) {
+    } catch (error) {
+      if (error instanceof TwitterRateLimitError) throw error;
       return null;
     }
   }
@@ -925,6 +927,7 @@ const fetchSingleStatus = async (
     }
   ]);
 
+  if (results.status?.error instanceof TwitterRateLimitError) throw results.status.error;
   return results.status?.success
     ? (results.status.data as
         | TweetDetailResponse

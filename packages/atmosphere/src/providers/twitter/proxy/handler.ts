@@ -64,6 +64,7 @@ export async function proxyTwitterRequest(
   let errors: boolean;
   let decodedBody!: string;
   let attempts = 0;
+  let rateLimitedResponse: Response | undefined;
 
   do {
     errors = false;
@@ -128,6 +129,20 @@ export async function proxyTwitterRequest(
       const rateLimitReset = response.headers.get('x-rate-limit-reset') ?? '0';
       const rateLimitResetDate = new Date(Number(rateLimitReset) * 1000);
       console.log(`Rate limit reset for account: ${rateLimitResetDate}`);
+
+      if (response.status === 429) {
+        const limited = jsonError('X rate limit exceeded', 429);
+        for (const name of ['Retry-After', 'x-rate-limit-reset']) {
+          const value = response.headers.get(name);
+          if (value !== null) limited.headers.set(name, value);
+        }
+        if (session) return limited;
+        rateLimitedResponse ??= limited;
+        errors = true;
+        attempts++;
+        if (attempts > maxAttempts) return rateLimitedResponse;
+        continue;
+      }
 
       try {
         console.log('---------------------------------------------');
@@ -211,7 +226,7 @@ export async function proxyTwitterRequest(
       attempts++;
       if (attempts > maxAttempts) {
         console.log('Maximum failed attempts reached');
-        return jsonError('Maximum failed attempts reached', 502);
+        return rateLimitedResponse ?? jsonError('Maximum failed attempts reached', 502);
       }
     }
   } while (errors);

@@ -17,6 +17,7 @@ import {
 } from './graphql/queries.js';
 import { validateAboutAccountQuery, validateUserProfileAboutQuery } from './graphql/validators.js';
 import { graphQLOrchestrator, type GraphQLOrchestratorRequest } from './graphql/orchestrator.js';
+import { TwitterRateLimitError } from './rate-limit.js';
 
 function asUnknownRecord(value: unknown): Record<string, unknown> | undefined {
   if (value !== null && typeof value === 'object') {
@@ -400,6 +401,7 @@ const fetchUser = async (
     host,
     includeAboutAccount ? [userRequest, aboutAccountRequest] : [userRequest]
   );
+  if (results.user?.error instanceof TwitterRateLimitError) throw results.user.error;
 
   // Extract user response
   const userData = results.user?.success

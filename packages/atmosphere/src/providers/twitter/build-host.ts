@@ -11,6 +11,8 @@ export type TwitterPolyglotLikeTranslation = {
  */
 export type TwitterBuildHost = {
   credentialKey?: string;
+  /** Let profile feed lookups surface an upstream HTTP 429. */
+  propagateRateLimit?: boolean;
   aiEnabled?: boolean;
   t: (key: string, options?: { lng?: string; [k: string]: unknown }) => string;
   translatePolyglot?: (

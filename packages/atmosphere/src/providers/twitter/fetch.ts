@@ -5,6 +5,7 @@ import { detokenize } from '../../helpers/detokenize.js';
 import { hasTwitterAccountProxy } from './accountProxy.js';
 import { getTwitterProviderEnv, getTwitterProxyRuntime } from '../twitter-runtime.js';
 import { proxyTwitterRequest } from './proxy/handler.js';
+import { TwitterRateLimitError } from './rate-limit.js';
 import type { TwitterBuildHost } from './build-host.js';
 
 const API_ATTEMPTS = 3;
@@ -212,6 +213,10 @@ export const twitterFetch = async (
         console.log(`Guest API request successful after ${performanceEnd - performanceStart}ms`);
       }
 
+      if (host.propagateRateLimit && apiRequest?.status === 429) {
+        void apiRequest.body?.cancel().catch(() => undefined);
+        throw new TwitterRateLimitError(apiRequest.headers);
+      }
       const _response = (await apiRequest?.text()) ?? '';
       try {
         response = JSON.parse(_response);
@@ -223,6 +228,7 @@ export const twitterFetch = async (
         }
       }
     } catch (e: unknown) {
+      if (e instanceof TwitterRateLimitError) throw e;
       console.error('Unknown error while fetching from API', e);
       if (String(e).indexOf('Status not found') !== -1) {
         console.log('Tweet was not found');

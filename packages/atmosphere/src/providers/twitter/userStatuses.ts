@@ -42,6 +42,7 @@ import {
 } from './search.js';
 import type { FetchResults } from '../../types/fetch-results.js';
 import type { TwitterBuildHost } from './build-host.js';
+import { TwitterRateLimitError } from './rate-limit.js';
 import type {
   APIProfileRelationshipList,
   APIGroupedSearchResults,
@@ -111,6 +112,7 @@ export const profileStatusesAPI = async (
   ]);
 
   if (!results.tweets?.success) {
+    if (results.tweets?.error instanceof TwitterRateLimitError) throw results.tweets.error;
     console.error('Profile statuses timeline request failed', results.tweets?.error);
     return { code: 500, results: [], cursor: { top: null, bottom: null } };
   }
@@ -259,6 +261,7 @@ export const profileStatusesForFeedAPI = async (
       cursor: page.cursor
     };
   } catch (error) {
+    if (error instanceof TwitterRateLimitError) throw error;
     console.error('Profile feed thread completion failed', error);
     return { code: 500, results: [], cursor: { top: null, bottom: null } };
   }
@@ -510,6 +513,7 @@ export const profileMediaAPI = async (
   ]);
 
   if (!results.media?.success) {
+    if (results.media?.error instanceof TwitterRateLimitError) throw results.media.error;
     console.error('Profile media timeline request failed', results.media?.error);
     return { code: 500, results: [], cursor: { top: null, bottom: null } };
   }

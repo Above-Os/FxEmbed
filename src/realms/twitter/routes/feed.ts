@@ -7,6 +7,7 @@ import {
   profileStatusesForFeedAPIPaginated
 } from '@fxembed/atmosphere/providers/twitter/userStatuses';
 import { parseHandleOrId } from '@fxembed/atmosphere/providers/twitter/profile';
+import { TwitterRateLimitError } from '@fxembed/atmosphere/providers/twitter/rate-limit';
 import { isParamTruthy } from '../../../helpers/utils';
 import type { APITwitterStatus } from '../../../realms/api/schemas';
 import {
@@ -148,11 +149,29 @@ async function serveFeed(
     const q = parseFeedQuery(c);
     omitSensitive = q.safe;
     const cursor = c.req.query('cursor') || null;
-    const host = twitterBuildHostFromContext(c);
-    apiResult =
-      kind === 'timeline'
-        ? await profileStatusesForFeedAPI(parsed, q.count, cursor, host, q.withReplies, q.language)
-        : await profileMediaAPI(parsed, q.count, cursor, host, q.language, q.withReplies);
+    const host = { ...twitterBuildHostFromContext(c), propagateRateLimit: true };
+    try {
+      apiResult =
+        kind === 'timeline'
+          ? await profileStatusesForFeedAPI(
+              parsed,
+              q.count,
+              cursor,
+              host,
+              q.withReplies,
+              q.language
+            )
+          : await profileMediaAPI(parsed, q.count, cursor, host, q.language, q.withReplies);
+    } catch (error) {
+      if (!(error instanceof TwitterRateLimitError)) throw error;
+      c.header('Cache-Control', 'no-store');
+      c.header('Access-Control-Allow-Origin', '*');
+      const now = Date.now();
+      if (error.retryAt !== undefined && error.retryAt > now) {
+        c.header('Retry-After', String(Math.ceil((error.retryAt - now) / 1000)));
+      }
+      return c.body('', 429);
+    }
     // Preserve the upstream cursor even if author filtering empties this page.
     c.header('X-Feed-Pagination', 'cursor');
     const bottom = apiResult.cursor.bottom;

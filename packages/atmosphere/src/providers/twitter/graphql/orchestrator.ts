@@ -1,6 +1,7 @@
 import { GraphQLQuery } from './request.js';
 import { graphqlRequest } from './request.js';
 import type { TwitterBuildHost } from '../build-host.js';
+import { TwitterRateLimitError } from '../rate-limit.js';
 
 export interface GraphQLEndpointMethod {
   name: string;
@@ -74,6 +75,15 @@ const executeWithMethods = async (
 
   // Weighted random selection from selectable methods
   let selectedMethod: GraphQLEndpointMethod | null = null;
+  let rateLimit: TwitterRateLimitError | undefined;
+  const recordRateLimit = (error: unknown) => {
+    if (
+      error instanceof TwitterRateLimitError &&
+      (!rateLimit || (error.retryAt ?? Infinity) < (rateLimit.retryAt ?? Infinity))
+    ) {
+      rateLimit = error;
+    }
+  };
 
   if (selectableMethods.length > 0) {
     const totalWeight = selectableMethods.reduce((sum, method) => sum + method.weight, 0);
@@ -106,7 +116,8 @@ const executeWithMethods = async (
       if (selectedMethod.validator(data)) {
         return { success: true, data, error: undefined };
       }
-    } catch (_error) {
+    } catch (error) {
+      recordRateLimit(error);
       console.log(`Method ${selectedMethod.name} failed, trying fallbacks...`);
     }
   }
@@ -131,7 +142,8 @@ const executeWithMethods = async (
       if (method.validator(data)) {
         return { success: true, data, error: undefined };
       }
-    } catch (_error) {
+    } catch (error) {
+      recordRateLimit(error);
       console.log(`Fallback method ${method.name} failed`);
     }
   }
@@ -139,7 +151,7 @@ const executeWithMethods = async (
   return {
     success: false,
     data: null,
-    error: new Error('All methods failed')
+    error: rateLimit ?? new Error('All methods failed')
   };
 };
 
