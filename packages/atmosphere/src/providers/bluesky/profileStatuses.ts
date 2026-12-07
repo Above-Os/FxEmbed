@@ -144,6 +144,7 @@ async function blueskyAuthorFeedSearchPage(
     language?: string;
     groupThreads?: boolean;
     excludeReplies?: boolean;
+    ownOnly?: boolean;
   },
   host: BlueskyBuildHost
 ): Promise<APISearchResultsBluesky | APIGroupedSearchResultsBluesky> {
@@ -165,7 +166,15 @@ async function blueskyAuthorFeedSearchPage(
   }
 
   const rawFeed = result.data.feed ?? [];
-  const feed = options.excludeReplies ? rawFeed.filter(item => !item.post?.record?.reply) : rawFeed;
+  const feed = rawFeed.filter(item => {
+    if (options.excludeReplies && item.post?.record?.reply) return false;
+    if (!options.ownOnly) return true;
+    const author = item.post?.author;
+    return (
+      item.reason?.$type !== REASON_REPOST &&
+      (author?.did === actor || author?.handle?.toLowerCase() === actor.toLowerCase())
+    );
+  });
   const nextCursor = result.data.cursor ?? null;
   const results = options.groupThreads
     ? await feedViewPostsToGroupedTimeline(host, feed, options.language)
@@ -186,6 +195,7 @@ export const blueskyProfileStatusesAPI = async (
     withReplies: boolean;
     language?: string;
     groupThreads?: boolean;
+    ownOnly?: boolean;
   },
   host: BlueskyBuildHost
 ): Promise<APISearchResultsBluesky | APIGroupedSearchResultsBluesky> => {
@@ -200,7 +210,8 @@ export const blueskyProfileStatusesAPI = async (
       cursor: options.cursor,
       filter,
       language: options.language,
-      groupThreads: options.groupThreads
+      groupThreads: options.groupThreads,
+      ownOnly: options.ownOnly
     },
     host
   );
@@ -208,7 +219,13 @@ export const blueskyProfileStatusesAPI = async (
 
 export const blueskyProfileMediaAPI = async (
   actor: string,
-  options: { count: number; cursor: string | null; language?: string; withReplies?: boolean },
+  options: {
+    count: number;
+    cursor: string | null;
+    language?: string;
+    withReplies?: boolean;
+    ownOnly?: boolean;
+  },
   host: BlueskyBuildHost
 ): Promise<APISearchResultsBluesky> =>
   blueskyAuthorFeedSearchPage(
@@ -218,7 +235,8 @@ export const blueskyProfileMediaAPI = async (
       cursor: options.cursor,
       filter: 'posts_with_media',
       language: options.language,
-      excludeReplies: options.withReplies === false
+      excludeReplies: options.withReplies === false,
+      ownOnly: options.ownOnly
     },
     host
   );

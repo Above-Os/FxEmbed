@@ -56,5 +56,14 @@ for (const kind of ['timeline', 'media']) {
     const empty = await app.request('/jack/feed.xml?paged=1&own_only=1');
     expect(empty.headers.get('X-Feed-Next-Cursor')).toBe('after-empty');
     expect(mocks.items.mock.calls[1][0]).toEqual([]);
+
+    mocks.page.mockResolvedValue({
+      code: 200,
+      results: [],
+      cursor: { top: null, bottom: 'terminal' }
+    });
+    const terminal = await app.request('/jack/feed.xml?paged=1&cursor=terminal');
+    expect(terminal.headers.get('X-Feed-Pagination')).toBe('cursor');
+    expect(terminal.headers.get('X-Feed-Next-Cursor')).toBeNull();
   });
 }

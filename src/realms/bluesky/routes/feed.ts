@@ -2,7 +2,9 @@ import { Context } from 'hono';
 import { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { APIBlueskyStatus } from '../../../realms/api/schemas';
 import {
+  blueskyProfileMediaAPI,
   blueskyProfileMediaAPIPaginated,
+  blueskyProfileStatusesAPI,
   blueskyProfileStatusesAPIPaginated
 } from '@fxembed/atmosphere/providers/bluesky/profileStatuses';
 import { blueskyBuildHostFromContext } from '../../../providers/bluesky/build-host-adapter';
@@ -89,7 +91,10 @@ function buildMeta(
   const qs = requestUrl.search;
   const branding = getBranding(c);
   const enc = encodeURIComponent(handle);
-  const profileWebUrl = `${origin}/profile/${enc}${qs}`;
+  const profileWebUrl =
+    c.req.query('paged') === '1'
+      ? `https://bsky.app/profile/${enc}`
+      : `${origin}/profile/${enc}${qs}`;
   const authorName = feedAuthorName(handle, results);
   const channelTitle = feedChannelTitle(handle, results);
   const channelImageUrl = feedChannelImageUrl(results);
@@ -133,48 +138,45 @@ async function serveFeed(
     return c.body('', 404);
   }
 
-  let apiResult: Awaited<ReturnType<typeof blueskyProfileStatusesAPIPaginated>>;
-  let omitSensitive: boolean;
+  const q = parseFeedQuery(c);
+  const host = blueskyBuildHostFromContext(c);
+  const paged = c.req.query('paged') === '1';
+  let apiResult;
 
-  if (kind === 'timeline') {
-    const q = parseFeedQuery(c);
-    omitSensitive = q.safe;
-    apiResult = await blueskyProfileStatusesAPIPaginated(
-      handle,
-      q.count,
-      blueskyBuildHostFromContext(c),
-      q.withReplies,
-      q.language
-    );
+  if (paged) {
+    const options = {
+      ...q,
+      cursor: c.req.query('cursor') || null,
+      ownOnly: c.req.query('own_only') === '1'
+    };
+    const actor = handle.replace(/^@/, '');
+    const fetchPage = kind === 'timeline' ? blueskyProfileStatusesAPI : blueskyProfileMediaAPI;
+    apiResult = await fetchPage(actor, options, host);
   } else {
-    const q = parseFeedQuery(c);
-    omitSensitive = q.safe;
-    apiResult = await blueskyProfileMediaAPIPaginated(
-      handle,
-      q.count,
-      blueskyBuildHostFromContext(c),
-      q.withReplies,
-      q.language
-    );
+    const fetchFeed =
+      kind === 'timeline' ? blueskyProfileStatusesAPIPaginated : blueskyProfileMediaAPIPaginated;
+    apiResult = await fetchFeed(handle, q.count, host, q.withReplies, q.language);
   }
-
-  const meta = buildMeta(c, handle, kind, apiResult.results);
-  const items = statusesToFeedItems(apiResult.results, { omitSensitive });
-  const feedUpdatedFallback = omitSensitive
-    ? newestUnfilteredStatusDate(apiResult.results)
-    : undefined;
 
   c.header('Access-Control-Allow-Origin', '*');
-
-  if (apiResult.code === 404) {
-    c.header('Cache-Control', 'no-store');
-    return c.body('', 404);
-  }
 
   if (apiResult.code !== 200) {
     c.header('Cache-Control', 'no-store');
     return c.body('', apiResult.code as ContentfulStatusCode);
   }
+
+  if (paged) {
+    c.header('X-Feed-Pagination', 'cursor');
+    if (apiResult.cursor.bottom) c.header('X-Feed-Next-Cursor', apiResult.cursor.bottom);
+  }
+  const statuses = apiResult.results.filter(s => s.type === 'status');
+  const meta = buildMeta(c, handle, kind, statuses);
+  const items = statusesToFeedItems(statuses, {
+    omitSensitive: q.safe,
+    includeHls: paged,
+    includeAuthor: paged
+  });
+  const feedUpdatedFallback = q.safe ? newestUnfilteredStatusDate(statuses) : undefined;
 
   const contentType =
     format === 'rss' ? 'application/rss+xml; charset=utf-8' : 'application/atom+xml; charset=utf-8';

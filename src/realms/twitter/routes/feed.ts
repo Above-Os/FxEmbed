@@ -154,7 +154,11 @@ async function serveFeed(
         : await profileMediaAPI(parsed, q.count, cursor, host, q.language, q.withReplies);
     // Preserve the upstream cursor even if author filtering empties this page.
     c.header('X-Feed-Pagination', 'cursor');
-    if (apiResult.cursor.bottom) c.header('X-Feed-Next-Cursor', apiResult.cursor.bottom);
+    const bottom = apiResult.cursor.bottom;
+    // X can echo the requested cursor on an empty terminal page.
+    if (bottom && (bottom !== cursor || apiResult.results.length > 0)) {
+      c.header('X-Feed-Next-Cursor', bottom);
+    }
   } else if (kind === 'timeline') {
     const q = parseFeedQuery(c);
     omitSensitive = q.safe;

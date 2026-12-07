@@ -34,6 +34,7 @@ export type SyndicationFeedItem = {
   id: string;
   url: string;
   title: string;
+  author?: string;
   updated: Date;
   htmlContent: string;
   enclosure?: SyndicationEnclosure;
@@ -117,7 +118,8 @@ function pickProgressiveVideoUrl(v: APIVideo): { url: string; mime: string } | n
  * else external embed thumbnail, else link-card image.
  */
 export function syndicationEnclosureFromStatus(
-  status: SyndicationStatus
+  status: SyndicationStatus,
+  includeHls = false
 ): SyndicationEnclosure | undefined {
   const first = statusMediaList(status)[0];
   if (first) {
@@ -130,6 +132,17 @@ export function syndicationEnclosureFromStatus(
           length: 0,
           thumbnailUrl: first.thumbnail_url ?? undefined
         };
+      }
+      if (includeHls) {
+        const playlist = first.formats?.find(f => f.container === 'm3u8' && f.url)?.url;
+        if (playlist) {
+          return {
+            url: playlist,
+            type: 'application/vnd.apple.mpegurl',
+            length: 0,
+            thumbnailUrl: first.thumbnail_url ?? undefined
+          };
+        }
       }
       if (first.thumbnail_url) {
         return {
@@ -210,18 +223,20 @@ function buildItemHtml(
 
 export function statusesToFeedItems(
   statuses: SyndicationStatus[],
-  options: { omitSensitive?: boolean }
+  options: { omitSensitive?: boolean; includeAuthor?: boolean; includeHls?: boolean }
 ): SyndicationFeedItem[] {
   const out: SyndicationFeedItem[] = [];
   for (const s of statuses) {
     if (options.omitSensitive && s.possibly_sensitive) continue;
     const flat = s.text.replace(/\s+/g, ' ').trim();
     const title = truncateWithEllipsis(flat || s.url, 140);
-    const enclosure = syndicationEnclosureFromStatus(s);
+    const enclosure = syndicationEnclosureFromStatus(s, options.includeHls);
+    const author = options.includeAuthor ? s.author?.name || s.author?.screen_name : undefined;
     out.push({
       id: s.url,
       url: s.url,
       title,
+      ...(author ? { author } : {}),
       updated: new Date(s.created_timestamp * 1000),
       htmlContent: buildItemHtml(s, options),
       ...(enclosure ? { enclosure } : {})
@@ -264,9 +279,7 @@ export function toRss20Xml(
     const enc = item.enclosure;
     const enclosureBits = enc
       ? `<enclosure url="${escapeXml(enc.url)}" length="${enc.length}" type="${escapeXml(enc.type)}"/>` +
-        (enc.thumbnailUrl && enc.type.startsWith('video/')
-          ? `<media:thumbnail url="${escapeXml(enc.thumbnailUrl)}"/>`
-          : '')
+        (enc.thumbnailUrl ? `<media:thumbnail url="${escapeXml(enc.thumbnailUrl)}"/>` : '')
       : '';
     return (
       `<item>` +
@@ -274,6 +287,7 @@ export function toRss20Xml(
       `<link>${escapeXml(item.url)}</link>` +
       `<guid isPermaLink="true">${escapeXml(item.url)}</guid>` +
       `<pubDate>${toRfc822(item.updated)}</pubDate>` +
+      (item.author ? `<dc:creator>${escapeXml(item.author)}</dc:creator>` : '') +
       enclosureBits +
       `<description>${cdataWrap(item.htmlContent)}</description>` +
       `</item>`
@@ -282,7 +296,9 @@ export function toRss20Xml(
 
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
-    `<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">` +
+    `<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/"` +
+    (items.some(item => item.author) ? ' xmlns:dc="http://purl.org/dc/elements/1.1/"' : '') +
+    '>' +
     `<channel>` +
     channelBits.join('') +
     itemBits.join('') +
